@@ -53,7 +53,7 @@ baseline.json
 .husky/_
 
 # Ignore cache created with the Angular CLI.
-.angular/
+Frontend/.angular/
 
 # pnpm store
 .pnpm-store
