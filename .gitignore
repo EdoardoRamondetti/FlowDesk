@@ -1,57 +1,59 @@
-# compiled output
-/dist
-/node_modules
-/Backend/api/node_modules
-/build
+.DS_STORE
 
-# Logs
-logs
+/dist/
+/bazel-out
+/integration/bazel/bazel-*
 *.log
-npm-debug.log*
-pnpm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-lerna-debug.log*
+node_modules/
+modules/ssr-benchmarks/node_modules/
 
-# OS
-.DS_Store
-
-# Tests
-/coverage
-/.nyc_output
-
-# IDEs and editors
-/.idea
-.project
-.classpath
-.c9/
-*.launch
+# Include when developing application packages.
+pubspec.lock
+.c9
+.idea/
+.devcontainer/*
+!.devcontainer/README.md
+!.devcontainer/recommended-devcontainer.json
+!.devcontainer/recommended-Dockerfile
 .settings/
-*.sublime-workspace
+.vscode/settings.json
+*.swo
+*.swp
+modules/.settings
+modules/.vscode
+.vimrc
+.nvimrc
 
-# IDE - VSCode
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
+# Don't check in secret files
+*secret.js
 
-# dotenv environment variable files
-.env
-.env.development.local
-.env.test.local
-.env.production.local
-.env.local
+# Ignore npm/yarn debug log
+npm-debug.log
+yarn-error.log
 
-# temp directory
-.temp
-.tmp
+# build-analytics
+.build-analytics
 
-# Runtime data
-pids
-*.pid
-*.seed
-*.pid.lock
+# rollup-test output
+/modules/rollup-test/dist/
 
-# Diagnostic reports (https://nodejs.org/api/report.html)
-report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+# User specific bazel settings
+.bazelrc.user
+
+# User specific ng-dev settings
+.ng-dev.user*
+
+.notes.md
+baseline.json
+
+# Ignore .history for the xyz.local-history VSCode extension
+.history
+
+# Husky
+.husky/_
+
+# Ignore cache created with the Angular CLI.
+.angular/
+
+# pnpm store
+.pnpm-store
