@@ -57,3 +57,6 @@ Frontend/.angular/
 
 # pnpm store
 .pnpm-store
+
+Backend/.env
+Backend/Keys
