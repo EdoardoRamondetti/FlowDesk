@@ -1,5 +1,6 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormsModule, FormControl, Validators, ReactiveFormsModule, FormGroup } from '@angular/forms';
+import { CommonService } from '../services/common-service';
 
 @Component({
   selector: 'app-login',
@@ -9,6 +10,10 @@ import { FormsModule, FormControl, Validators, ReactiveFormsModule, FormGroup } 
 })
 export class Login {
   public viewPsw = signal(false)
+  private commonService:CommonService = inject(CommonService)
+  public loginFailed:boolean = false
+  public errore:string = ""
+  public loading = signal(false)
   
   loginForm = new FormGroup({
     email: new FormControl('', [
@@ -32,5 +37,27 @@ export class Login {
       this.loginForm.markAllAsTouched();
       return;
     }
+
+    const user = {
+            email: this.loginForm.get("email")?.value,
+            password: this.loginForm.get("password")?.value
+        };
+
+    console.log(user)
+    this.loading.set(true)
+
+    this.commonService.login(user)?.subscribe({
+        next: (data) => {
+            console.log(data)
+            this.loading.set(false);
+            //this.router.navigate(['/main']);
+        },
+        error: (error: any) => {
+            console.log(error);
+            this.loading.set(false);
+            this.loginFailed = true;
+            this.errore = error.error
+        }
+    });
   }
 }

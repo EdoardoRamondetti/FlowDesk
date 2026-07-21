@@ -13,6 +13,7 @@ import cookieParser from "cookie-parser";
 import { OAuth2Client } from "google-auth-library";
 import nodemailer from "nodemailer";
 import path from "path";
+import pool from "./config/database"
 
 // Carica subito il file .env per evitare variabili undefined all'avvio
 dotenv.config({
@@ -47,11 +48,9 @@ app.use((req, res, next) => {
 
 app.use(cookieParser());
 
-const connectionString = process.env.connectionStringLocal;
 const HTTPS_PORT = parseInt(process.env.HTTPS_PORT || "3000");
 const HTTP_PORT = parseInt(process.env.HTTP_PORT || "3001"); // Porta di fallback per HTTP
 const googleOAuth = JSON.parse(process.env.googleOAuth || "{}");
-const dbName = process.env.dbName;
 
 //C.  Lettura pagina di errore statica
 let paginaErrore: string = "";
@@ -122,30 +121,53 @@ const cookiesOptions: CookieOptions = {
 };
 
 // 1. Servizio di Login/Logout/Signup
-/*app.post("/api/login", async function (req, res, next) {
-    const username: string = req.body.username?.toLowerCase().trim();
+app.post("/api/login", async function (req, res, next) {
+    const email: string = req.body.email?.toLowerCase().trim();
     const password: string = req.body.password;
-    const ERRORE_GENERICO = "Credenziali non valide";
 
-    if (username === process.env.ADMIN_USERNAME?.toLowerCase().trim()) {
-        bcrypt.compare(password, process.env.ADMIN_PASSWORD!, function (err, ok) {
-            if (err) {
-                res.status(500).send("bcrypt execution error");
-                console.log(err?.stack);
-            } else {
-                if (!ok)
-                    return res.status(401).send(ERRORE_GENERICO);
-                else {
-                    const TOKEN = createToken({ _id: "admin", username, role: "admin" });
-                    res.cookie("TOKEN", TOKEN, cookiesOptions);
-                    res.send({ username, role: "admin" });
+    pool.query('SELECT NOW()')
+    .then(result => {
+        console.log("PostgreSQL collegato:", result.rows);
+    })
+    .catch(err => {
+        console.error("Errore database:", err);
+    });
+
+    const result = pool.query(
+        "SELECT * FROM utenti WHERE email = $1",
+        [email]
+    )
+
+    result.catch(function (err) {
+        console.error("Errore query login:", err);
+        res.status(500).send("Errore interno del server");
+    });
+
+    result.then(function(dbUser:any){
+        if (dbUser.rows.length == 0)
+            res.status(401).send("Email o password non valide");
+        else {
+            const pswDB = dbUser.rows[0].password
+            console.log("Password ricevuta:", password, "Password DB:", pswDB);
+            bcrypt.compare(password, pswDB, function (err, ok) {
+                if (err) {
+                    console.error("Errore bcrypt:", err, " Stack errore: " ,err?.stack);
+                    res.status(500).send("Errore interno del server");
                 }
-            }
-        });
-        return; 
-    }
+                else {
+                    if (!ok)
+                        res.status(401).send("Email o password non valide")
+                    else {
+                        const TOKEN = createToken(dbUser);
+                        res.cookie("TOKEN", TOKEN, cookiesOptions);
+                        res.send({dbUser});
+                    }
+                }
+            });
+        }
+    })
 });
-
+/*
 app.post("/api/auth/login", async function (req, res, next) {
     const username: string = req.body.username?.toLowerCase().trim();
     const password: string = req.body.password;
@@ -333,7 +355,6 @@ app.use("/api/", function (req: any, res, next) {
 });
 
 //E.  Gestione delle risorse dinamiche
-
 app.get("/api/check-token", (req, res, next) => {
     res.status(200).send({ status: "valid" });
 });
