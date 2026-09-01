@@ -11,7 +11,8 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import cookieParser from "cookie-parser";
 import { OAuth2Client } from "google-auth-library";
-import nodemailer from "nodemailer";
+import { Resend } from "resend";
+import crypto from "crypto"
 import path from "path";
 import pool from "./config/database"
 
@@ -51,6 +52,9 @@ app.use(cookieParser());
 const HTTPS_PORT = parseInt(process.env.HTTPS_PORT || "3000");
 const HTTP_PORT = parseInt(process.env.HTTP_PORT || "3001"); // Porta di fallback per HTTP
 const googleOAuth = JSON.parse(process.env.googleOAuth || "{}");
+
+//Per invio email
+const resend = new Resend(process.env.RESEND_API_KEY);
 
 //C.  Lettura pagina di errore statica
 let paginaErrore: string = "";
@@ -111,19 +115,19 @@ app.use("/", function (req: any, res, next) {
 // ATTENZIONE: 'secure' ora si disattiva dinamicamente se la chiamata arriva in HTTP normale
 
 // D2. Gestione login e token
-// Sostituisci il vecchio blocco statico con questa funzione dinamica
 const cookiesOptions: CookieOptions = {
     "path": "/", 
     "httpOnly": true, 
-    "secure": false,      // 👈 OBBLIGATORIO: Deve essere false, altrimenti in HTTP il cookie viene scartato
-    "maxAge": parseInt(process.env.DURATA_TOKEN || "3600") * 1000, 
-    "sameSite": "lax"     // 👈 OBBLIGATORIO: In HTTP non è permesso "none". "lax" permette il salvataggio locale
+    "secure": true,
+    "maxAge": parseInt(process.env.DURATA_TOKEN!) * 1000, 
+    "sameSite": "none" 
 };
 
 // 1. Servizio di Login/Logout/Signup
 app.post("/api/login", async function (req, res, next) {
     const email: string = req.body.email?.toLowerCase().trim();
     const password: string = req.body.password;
+    const rememberMe:boolean = req.body.rememberMe
 
     pool.query('SELECT NOW()')
     .then(result => {
@@ -131,6 +135,7 @@ app.post("/api/login", async function (req, res, next) {
     })
     .catch(err => {
         console.error("Errore database:", err);
+        return res.status(503).send("Errore di connessione al Database");
     });
 
     const result = pool.query(
@@ -158,137 +163,171 @@ app.post("/api/login", async function (req, res, next) {
                     if (!ok)
                         res.status(401).send("Email o password non valide")
                     else {
-                        const TOKEN = createToken(dbUser);
+                        const TOKEN = createToken(dbUser.rows[0],true);
+                        if(rememberMe){
+                            res.cookie("TOKEN", TOKEN, {
+                            "path": "/", 
+                            "httpOnly": true, 
+                            "secure": true,
+                            "maxAge": parseInt(process.env.DURATA_TOKEN_RICORDAMI!) * 1000,
+                            "sameSite": "none" 
+                            });
+                            res.send({dbUser});
+                            return
+                        }
                         res.cookie("TOKEN", TOKEN, cookiesOptions);
-                        res.send({dbUser});
+                        res.send({"user":dbUser.rows[0]});
                     }
                 }
             });
         }
     })
 });
-/*
-app.post("/api/auth/login", async function (req, res, next) {
-    const username: string = req.body.username?.toLowerCase().trim();
-    const password: string = req.body.password;
-    const ERRORE_GENERICO = "Credenziali non valide";
 
-    const client = new MongoClient(connectionString!);
-    await client.connect().catch(function (err) {
-        res.status(503).send("Errore di connessione al Database");
-        return;
-    });
-    const collection = client.db(dbName).collection("utenti");
-    const cmd = collection.findOne({ username });
-    cmd.catch(function (err) {
-        res.status(500).send("Errore esecuzione query: " + err);
-    });
-    cmd.then(function (dbUser) {
-        if (!dbUser)
-            return res.status(401).send(ERRORE_GENERICO);
+app.post("/api/passwordDimenticata", async function(req,res,next){
+    const email = req.body.email
 
-        bcrypt.compare(password, dbUser.password, function (err, ok) {
-            if (err) {
+    pool.query('SELECT NOW()')
+    .catch(err => {
+        console.error("Errore database:", err);
+        return res.status(503).send("Errore di connessione al Database");
+    });
+
+    const result = pool.query(
+        "SELECT * FROM utenti WHERE email = $1",
+        [email]
+    )
+
+    result.catch(function(err){
+        console.error("Errore query login:", err);
+        res.status(500).send("Errore interno del server");
+    })
+
+    result.then(async function(dbUser){
+        if (dbUser.rows.length == 0){
+            console.error("Richiesta reset password per email non presente");
+            res.send({"result":"Email inviata"})
+        }
+        else {
+            console.log(dbUser)
+            const resetToken = crypto.randomBytes(32).toString('hex')
+            const expiry = new Date(Date.now() + 15 * 60 * 1000)
+
+            const resultUpdate = pool.query(`
+            UPDATE utenti
+            SET 
+            reset_password_token = $1,
+            reset_password_expiry = $2
+            WHERE email = $3`,
+            [resetToken, expiry, email])
+
+            resultUpdate.catch(function(err){
+                console.error("Errore query login:", err);
                 res.status(500).send("Errore interno del server");
-                console.log(err?.stack);
-            } else {
-                if (!ok)
-                    res.status(401).send(ERRORE_GENERICO);
-                else {
-                    const TOKEN = createToken({ ...dbUser, role: "operatore" });
-                    res.cookie("TOKEN", TOKEN, cookiesOptions);
-                    res.send({ username, role: "operatore" });
+            })
+
+            resultUpdate.then(async function(data){
+                console.log(data)
+                const resetLink = `http://localhost:4200/reset-password?token=${resetToken}`;
+                try{
+                    await sendResetEmail(email, resetLink)
+                    res.send({"result":"Email inviata"})
                 }
-            }
-        });
-    });
-    cmd.finally(function () {
-        client.close();
-    });
-});
+                catch(err){
+                    res.status(500).send("Errore invio email")
+                }
+            })
+        }
+    })
+})
 
-app.post("/api/loginWithGoogle", async function(req, res, next) {
-    const googleToken: any = req.body.googleToken;
-    const payloadGoogleToken: any = jwt.decode(googleToken);
-    console.log("googleToken :" + payloadGoogleToken);
-    const userEmail = payloadGoogleToken.email;
+app.patch("/api/reset-password-confirmed", async function(req,res,next){
+    const token:string = req.body.token
+    const newPassword:string = req.body.nuovaPassword
+
+    pool.query('SELECT NOW()')
+    .catch(err => {
+        console.error("Errore database:", err);
+        return res.status(503).send("Errore di connessione al Database");
+    });
+
+    const result = pool.query(
+        `SELECT * FROM utenti WHERE reset_password_token = $1
+         AND reset_password_expiry > NOW();`,
+        [token]
+    )
+
+    result.then(async function(dbUser){
+        if(dbUser.rows.length == 0)
+            res.status(400).send("Link scaduto")
+        else{
+            console.log(dbUser.rows)
+            const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+            const resultUpdate = pool.query(
+                `UPDATE utenti SET password = $1, reset_password_token = NULL,
+                 reset_password_expiry = NULL WHERE id = $2`,
+                [hashedPassword, dbUser.rows[0].id]
+            )
+
+            resultUpdate.then(function(data){
+                console.log("password aggiornata con successo")
+                res.send({"res":"Password aggiornata con successo"})
+            })
+
+            resultUpdate.catch(function(err){
+                console.error("Errore query aggiornamento password:", err)
+                res.status(500).send("Errore interno del server")
+            })
+        }
+    })
+
+    result.catch(function(err){
+        console.error("Errore query:", err)
+        res.status(500).send("Errore interno del server")
+    })
+})
+
+async function sendResetEmail(email:string, resetLink:string) {
     try {
-        const whitelistPath = path.join(__dirname, 'allowed_users.txt');
-        const fileContent = fs.readFileSync(whitelistPath, 'utf-8');
-        const authorizedUsers = fileContent.split(/\r?\n/).map(email => email.trim().toLowerCase());
+        await resend.emails.send({
+            from: 'FlowDesk <onboarding@resend.dev>',
+            to: email,
+            subject: 'Reimposta la password',
+            html: `
+                <h1>FlowDesk</h1>
 
-        if (!authorizedUsers.includes(userEmail.toLowerCase())) {
-            console.log(`Accesso negato per: ${userEmail}`);
-            return res.status(403).send("Utente non autorizzato nel sistema.");
-        }
+                <p>Ciao,</p>
 
-        const client = new MongoClient(connectionString!);
-        await client.connect();
-        const collection = client.db(dbName).collection("mails");
-        
-        let dbUser = await collection.findOne({ username: userEmail });
+                <p>Abbiamo ricevuto una richiesta per reimpostare la password del tuo account.</p>
 
-        if (!dbUser) {
-            const newUser: any = {
-                username: userEmail,
-                authMethod: "google",
-                lastLogin: new Date(),
-                mail: []
-            };
-            const mongoResponse = await collection.insertOne(newUser);
-            newUser._id = mongoResponse.insertedId.toString();
-            dbUser = newUser;
-        }
+                <p>
+                    <a href="${resetLink}">
+                        Reimposta la password
+                    </a>
+                </p>
 
-        let TOKEN = createToken(dbUser); 
-        
-        res.cookie("TOKEN", TOKEN, {
-            ...cookiesOptions,
-            maxAge: 1000 * 60 * 60 * 24 * 365 // 1 anno
+                <p>Questo link sarà valido per 15 minuti.</p>
+
+                <p>Se non hai richiesto tu questa operazione, puoi ignorare questa email.</p>
+            `
         });
 
-        res.send({ "ris": "ok", "username": userEmail });
-        await client.close();
-
-    } catch (err) {
-        console.error("Errore login Google:", err);
-        res.status(401).send("Token Google non valido o errore server");
+    } catch(err) {
+        console.error("Errore invio email:", err);
+        throw err;
     }
-});
-
-function sendGmail(email: any, password: string) {
-    let message = fs.readFileSync("./message.html","utf-8");
-    message = message.replace("__user", email);
-    message = message.replace("__password", password);
-    const transporter = nodemailer.createTransport({
-        "service": "gmail",
-        "auth": googleOAuth
-    });
-    const mailOption = {
-        "from": googleOAuth.user,
-        "to": email,
-        "subject": "Nuovo account rilievi e perizie",
-        "html": message,
-        "attachments": [{
-            "filename": "qrCode.png",
-            "path": "./qrCode.png"
-        }]
-    };
-    transporter.sendMail(mailOption, function(err: any, info: any){
-        if(err){
-            console.log(err.stack);
-        } else {
-            console.log(info);
-            transporter.close();
-        }
-    });
 }
 
-app.post("/api/signUp", async function (req: any, res, next) {
-    const username = req.body.username;
-    const password = req.body.password;
-    const currentCollection = "mails";
-    let hashedPassword = "";
+app.post("/api/signup", async function (req, res, next) {
+    const name: string = req.body.name?.trim();
+    const email: string = req.body.email?.toLowerCase().trim();
+    const phone: string = req.body.phone?.trim();
+    const password: string = req.body.password;
+    const confirmPassword: string = req.body.confirmPassword;
+    const terms: boolean = req.body.terms;
+
+    let hashedPassword:string = ""
 
     try {
         hashedPassword = await bcrypt.hash(password, 10);
@@ -296,35 +335,108 @@ app.post("/api/signUp", async function (req: any, res, next) {
         return res.status(500).send("Errore durante la generazione dell'hash");
     }
 
-    const client = new MongoClient(connectionString!);
+    pool.query('SELECT NOW()')
+    .catch(err => {
+        console.error("Errore database:", err);
+        return res.status(503).send("Errore di connessione al Database");
+    });
 
-    try {
-        await client.connect();
-        const db = client.db(dbName);
-        const collection = db.collection(currentCollection);
+    const result = pool.query(
+        "SELECT * FROM utenti WHERE email = $1",
+        [email]
+    )
 
-        const userExists = await collection.findOne({ "username": username });
-        if (userExists) {
-            return res.status(409).send("Username già utilizzato");
+    result.catch(function (err) {
+        console.error("Errore query login:", err);
+        res.status(500).send("Errore interno del server");
+    });
+
+    result.then(async function(dbUser:any){
+        if (dbUser.rows.length >= 1)
+            res.status(409).send("Email già utilizzata");
+        else {
+            const creazioneUtente = pool.query(
+                `INSERT INTO utenti
+                    (name, email, phone, password)
+                VALUES
+                    ($1, $2, $3, $4)
+                RETURNING id, name, email, phone, created_at`,
+                [
+                    name,
+                    email,
+                    phone || null,
+                    hashedPassword
+                ]
+            );
+
+            console.log(creazioneUtente)
+
+            creazioneUtente.catch(function (err) {
+                console.error("Errore query login:", err);
+                res.status(500).send("Errore interno del server");
+            });
+
+            creazioneUtente.then(function(data:any){
+                const TOKEN = createToken(data.rows[0])
+                res.cookie("TOKEN",TOKEN,cookiesOptions)
+                res.send({user: data.rows[0]});
+            })
         }
-
-        const newUser = {
-            "username": username,
-            "password": hashedPassword,
-            "oldPass": password,
-            "mail": []
-        };
-
-        const result = await collection.insertOne(newUser);
-        res.status(200).send(result);
-
-    } catch (err) {
-        res.status(500).send("Errore esecuzione query: " + err);
-    } finally {
-        await client.close();
-    }
+    })
 });
 
+app.post("/api/loginWithGoogle",async function(req,res,next){
+    const googleToken:any = req.body.googleToken
+    const payloadGoogleToken:any = jwt.decode(googleToken)
+    console.log("googleToken :" + payloadGoogleToken)
+    
+    pool.query('SELECT NOW()')
+    .catch(err => {
+        console.error("Errore database:", err);
+        return res.status(503).send("Errore di connessione al Database");
+    });
+
+    const result = pool.query(
+        "SELECT * FROM utenti WHERE email = $1",
+        [payloadGoogleToken.email]
+    )
+
+    result.catch(function(err) {
+        console.error("Errore query login:", err);
+        res.status(500).send("Errore interno del server");
+    })
+
+    result.then(function(dbUser){
+        if(dbUser.rows.length == 0){
+            const newUser = pool.query(
+                `INSERT INTO utenti (name, email, password)
+                 VALUES ($1, $2, NULL)`,
+                [
+                    payloadGoogleToken.name ?? "",
+                    payloadGoogleToken.email
+                ]
+            );
+
+            newUser.catch(function(err){
+                console.error("Errore query login:", err);
+                res.status(500).send("Errore interno del server");
+            })
+
+            newUser.then(function(postgreResponse){
+                let TOKEN = createToken(newUser)
+                res.cookie("TOKEN", TOKEN,cookiesOptions)
+                res.send({"ris":"ok"})
+            })
+
+        }
+        else{
+            let TOKEN = createToken(dbUser)
+            res.cookie("TOKEN", TOKEN, cookiesOptions)
+            res.send({username:payloadGoogleToken.email})
+        }
+    })
+})
+/*
 app.post("/api/logout", async function (req: any, res, next) {
     const options = {
         ...cookiesOptions, maxAge: -1
@@ -344,10 +456,6 @@ app.use("/api/", function (req: any, res, next) {
                 console.log("Token non valido o scaduto");
                 res.status(403).send("Token non valido o scaduto");
             } else {
-                let newToken = createToken(payload);
-                res.cookie("TOKEN", newToken, cookiesOptions);
-                req["username"] = payload.username;
-                req["role"] = payload.role;
                 next();
             }
         });
@@ -375,15 +483,25 @@ app.use("/", function (err: Error, req: express.Request, res: express.Response, 
     console.log("******** ERRORE ********: \n" + err.stack);
 });
 
-function createToken(data: any) {
+function createToken(data: any, rememberMe=false) {
     const now = Math.floor(((new Date()).getTime() / 1000));
-    const payload = {
-        "_id":      data._id,
-        "username": data.username,
-        "role":     data.role ?? "operatore",
+    let payload
+    if(!rememberMe){
+        payload = {
+        "id":      data.id,
+        "username": data.name,
         "iat":      data.iat || now,
-        "exp":      now + parseInt(process.env.DURATA_TOKEN || "3600")
-    };
+        "exp":      now + parseInt(process.env.DURATA_TOKEN!)
+        };
+    }
+    else{
+        payload = {
+        "id":      data.id,
+        "username": data.name,
+        "iat":      data.iat || now,
+        "exp":      now + parseInt(process.env.DURATA_TOKEN_RICORDAMI!)
+        };
+    }
     const token = jwt.sign(payload, jwtKey);
     console.log("Creato nuovo TOKEN", token);
     return token;

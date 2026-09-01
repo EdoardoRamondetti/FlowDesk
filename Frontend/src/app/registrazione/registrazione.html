@@ -1,0 +1,294 @@
+<div class="min-h-screen bg-slate-950 flex">
+
+  <div class="hidden lg:flex flex-1 flex-col justify-center px-20 text-white">
+
+    <h1 class="text-5xl font-bold">
+      FlowDesk
+    </h1>
+
+    <p class="mt-5 text-lg text-slate-300 max-w-lg leading-relaxed">
+      Il gestionale moderno per piccole aziende.
+      Gestisci clienti, appuntamenti e attività
+      in un'unica piattaforma.
+    </p>
+
+  </div>
+
+  <div class="w-full lg:w-120 bg-white flex items-center justify-center px-8">
+
+    <div class="w-full max-w-md">
+
+      <h2 class="text-3xl font-bold text-slate-800">
+        Crea account
+      </h2>
+
+      <p class="text-slate-500 mt-1 text-sm">
+        Registrati gratuitamente su FlowDesk
+      </p>
+
+      <form
+        [formGroup]="registerForm"
+        (ngSubmit)="submit()"
+        class="mt-5 space-y-3">
+
+        <div>
+
+          <label class="block mb-1 text-sm font-medium text-slate-700">
+            Nome e cognome
+          </label>
+
+          <input
+            type="text"
+            formControlName="name"
+            placeholder="Mario Rossi"
+            [class.border-red-500]="
+            registerForm.get('name')?.invalid &&
+            registerForm.get('name')?.touched"
+            [class.border-slate-300]="
+            registerForm.get('name')?.valid ||
+            !registerForm.get('name')?.touched"
+            class="w-full rounded-xl border px-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+
+          @if (registerForm.get('name')?.invalid &&
+          registerForm.get('name')?.touched) {
+
+          @if(registerForm.get("name")?.hasError("required")){
+            <p class="text-red-500 text-sm mt-2 ml-1">
+            Inserisci un nome e cognome
+          </p>
+          }
+
+          @if(registerForm.get("name")?.hasError("minlength")){
+            <p class="text-red-500 text-sm mt-2 ml-1">
+            Inserisci un nome e cognome lungo almeno 2
+          </p>
+          }
+        }
+
+        </div>
+
+        <div>
+
+          <label class="block mb-1 text-sm font-medium text-slate-700">
+            Email
+          </label>
+
+          <input
+            type="email"
+            formControlName="email"
+            placeholder="nome@email.it"
+            [class.border-red-500]="
+            registerForm.get('email')?.invalid &&
+            registerForm.get('email')?.touched"
+            [class.border-slate-300]="
+            registerForm.get('email')?.valid ||
+            !registerForm.get('email')?.touched"
+            class="w-full rounded-xl border px-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+
+          @if (registerForm.get('email')?.invalid &&
+          registerForm.get('email')?.touched) {
+          <p class="text-red-500 text-sm mt-2 ml-1">
+            Inserisci una email valida
+          </p>
+        }
+
+        </div>
+
+        <div>
+
+          <label class="block mb-1 text-sm font-medium text-slate-700">
+            Telefono (facoltativo)
+          </label>
+
+          <input
+            type="tel"
+            formControlName="phone"
+            placeholder="3331234567"
+            [class.border-red-500]="
+            registerForm.get('phone')?.invalid &&
+            registerForm.get('phone')?.touched"
+            [class.border-slate-300]="
+            registerForm.get('phone')?.valid ||
+            !registerForm.get('phone')?.touched"
+            class="w-full rounded-xl border px-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+
+          @if (registerForm.get('phone')?.invalid &&
+          registerForm.get('phone')?.touched) {
+          <p class="text-red-500 text-sm mt-2 ml-1">
+            Inserisci un numero di telefono valido
+          </p>
+        }
+
+        </div>
+
+        <div>
+
+          <label class="block mb-1 text-sm font-medium text-slate-700">
+            Password
+          </label>
+
+          <input
+            type="password"
+            formControlName="password"
+            placeholder="********"
+            [class.border-red-500]="
+            registerForm.get('password')?.invalid &&
+            registerForm.get('password')?.touched"
+            [class.border-slate-300]="
+            registerForm.get('password')?.valid ||
+            !registerForm.get('password')?.touched"
+            class="w-full rounded-xl border px-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+
+          @if (registerForm.get('password')?.invalid &&
+          registerForm.get('password')?.touched) {
+
+          @if (registerForm.get('password')?.hasError('required')) {
+            <p class="text-red-500 text-sm mt-2 ml-1">La password è obbligatoria.</p>
+            }
+
+            @if (registerForm.get('password')?.hasError('minlength')) {
+            <p class="text-red-500 text-sm mt-2 ml-1">La password deve contenere almeno 8 caratteri.</p>
+            }
+
+            @if (registerForm.get('password')?.hasError('pattern')) {
+            <p class="text-red-500 text-sm mt-2 ml-1">La password deve contenere una maiuscola, una minuscola e un numero</p>
+            } 
+        }
+
+        </div>
+
+        <div>
+
+          <label class="block mb-1 text-sm font-medium text-slate-700">
+            Conferma password
+          </label>
+
+          <input
+            type="password"
+            formControlName="confirmPassword"
+            placeholder="********"
+            [class.border-red-500]="
+            registerForm.get('confirmPassword')?.invalid &&
+            registerForm.get('confirmPassword')?.touched"
+            [class.border-slate-300]="
+            registerForm.get('confirmPassword')?.valid ||
+            !registerForm.get('confirmPassword')?.touched"
+            class="w-full rounded-xl border border-slate-300 px-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+
+          @if (registerForm.get('confirmPassword')?.invalid &&
+          registerForm.get('confirmPassword')?.touched) {
+
+          @if (registerForm.get('confirmPassword')?.hasError('required')) {
+            <p class="text-red-500 text-sm mt-2 ml-1">La password è obbligatoria.</p>
+            }
+        }
+
+        @if(registerForm.hasError("passwordMismatch") && registerForm.get("confirmPassword")?.value != ""){
+            <p class="text-red-500 text-sm mt-2 ml-1">Le password non coincidono.</p>
+          }
+
+        </div>
+
+        <label class="flex items-center gap-2 text-sm text-slate-600 pt-1 cursor-pointer">
+        <input
+          type="checkbox"
+          formControlName="terms"
+          class="mt-0.5 cursor-pointer"
+        >
+
+        <span>
+          Accetto i
+          <a
+            routerLink="/terms"
+            target="_blank"
+            class="text-indigo-600 hover:text-indigo-700 font-medium">
+            termini e condizioni
+          </a>
+        </span>
+      </label>
+
+      @if (registerForm.get('terms')?.invalid &&
+      registerForm.get('terms')?.touched) {
+      <p class="text-red-500 text-sm mt-2 ml-1">
+        Devi accettare i termini e condizioni per registrarti.
+      </p>
+    }
+
+        @if (signupFailed()) {
+          <p class="text-red-500 text-sm mt-2 ml-1">{{errore()}}</p>
+        }
+
+        <button
+          type="submit" [disabled]="loading()"
+          class="flex items-center justify-center hover:cursor-pointer w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl font-semibold transition">
+          @if(loading()) {
+            <svg 
+              class="animate-spin h-5 w-5 mr-2"
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24">
+
+              <circle 
+                class="opacity-25"
+                cx="12"
+                cy="12"
+                r="10"
+                stroke="currentColor"
+                stroke-width="4">
+              </circle>
+
+              <path 
+                class="opacity-75"
+                fill="currentColor"
+                d="M4 12a8 8 0 018-8v4l3-3-3-3v4a8 8 0 00-8 8z">
+              </path>
+
+            </svg>
+
+            Registrazione...
+
+          }
+          @else {
+            Registrati
+          }
+        </button>
+
+        <div class="flex items-center gap-4 py-1">
+
+          <div class="h-px bg-slate-200 flex-1"></div>
+
+          <span class="text-sm text-slate-400">
+            oppure
+          </span>
+
+          <div class="h-px bg-slate-200 flex-1"></div>
+
+        </div>
+
+        <div id="myGoogleDiv"
+      class="flex justify-center"
+      [class.pointer-events-none]="loading()"
+      [class.opacity-50]="loading()"></div>
+
+      </form>
+
+      <p class="text-center text-slate-600 mt-4 text-sm">
+        Hai già un account?
+        <a
+          routerLink="/login"
+          class="text-indigo-600 hover:cursor-pointer font-semibold hover:text-indigo-700">
+          Accedi
+        </a>
+
+      </p>
+
+    </div>
+
+  </div>
+
+</div>
